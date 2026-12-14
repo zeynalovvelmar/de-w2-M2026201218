@@ -1,0 +1,12 @@
+addım,əvvəl_sətir,sonra_sətir,təsir_edən_sətir,səbəb
+customers_dedup,2239,2218,21,Unikallıq: təkrarlanan customer_id sətirləri silindi
+orders_dedup,61602,61218,384,Unikallıq: təkrarlanan order_id sətirləri silindi
+customers_city_normalize,2218,2218,1329,"Ardıcıllıq: şəhər adları (BAKU, baki, boşluq və s.) 4 standart ada gətirildi"
+customers_phone_normalize,2218,2218,1498,Ardıcıllıq: telefon nömrələri '+994 XX XXXXXXX' standartına çevrildi
+orders_status_normalize,61218,61218,15319,Ardıcıllıq: status dəyərləri kiçik hərfə gətirildi (Completed -> completed)
+orders_amount_na_drop,61218,61036,182,Tamlıq/Düzgünlük: 'N/A' (boş) məbləğli sifarişlər silindi
+orders_amount_negative_drop,61036,60747,289,Düzgünlük: mənfi (<= 0) məbləğli sifarişlər silindi
+orders_future_date_drop,60747,60622,125,Vaxtında olma: 2026-12-31-dən sonrakı (15.03.2027) gələcək tarixlər silindi
+customers_email_null_keep,2218,2218,88,Tamlıq: boş email-li müştərilər saxlanıldı (gəlir/şəhər analizinə mane olmur)
+orders_amount_outlier_drop,60622,60485,137,Dəqiqlik: ekstremal 500x xətalı outlier-lər (amount > 1200) silindi
+orders_orphan_customer_drop,60485,59666,819,Tamlıq/İstinad bütövlüyü: müştərisi tapılmayan (left_only) yetim sifarişlər silindi
