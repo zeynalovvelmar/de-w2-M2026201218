@@ -9,6 +9,7 @@ CUSTOMERS_PATH = Path("customers_2026201218.jsonl")
 ORDERS_PATH = Path("orders_2026201218.csv")
 LOG_PATH = Path("cleaning_log.csv")
 MAX_VALID_DATE = pd.Timestamp("2026-12-31")
+MAX_VALID_AMOUNT = 1200.0  # normal paylanma <= 1132.35; 500x xətalı outlier-lər >= 1285.0
 
 CITY_MAP = {
     "bakı": "Bakı",
@@ -122,16 +123,40 @@ def validate_amounts_and_dates(orders: pd.DataFrame, log: list[dict]) -> pd.Data
     return orders
 
 
-def run_cleaning() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def handle_completeness_and_outliers(customers: pd.DataFrame, orders: pd.DataFrame, log: list[dict]):
+    """Addım 4 (Tamlıq və Dəqiqlik): Boş email qeydiyyatı və 500x outlier-lərin silinməsi."""
+    missing_emails = int(customers["email"].isna().sum())
+    log_step(
+        log, "customers_email_null_keep", len(customers), len(customers),
+        missing_emails,
+        "Tamlıq: boş email-li müştərilər saxlanıldı (gəlir/şəhər analizinə mane olmur)"
+    )
+
+    before = len(orders)
+    orders = orders[orders["amount"] <= MAX_VALID_AMOUNT].copy()
+    log_step(
+        log, "orders_amount_outlier_drop", before, len(orders),
+        before - len(orders),
+        f"Dəqiqlik: ekstremal 500x xətalı outlier-lər (amount > {MAX_VALID_AMOUNT:.0f}) silindi"
+    )
+    return customers, orders
+
+
+def run_cleaning(save_log: bool = False) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     log: list[dict] = []
     customers = pd.read_json(CUSTOMERS_PATH, lines=True)
     orders = pd.read_csv(ORDERS_PATH, keep_default_na=False)
     customers, orders = deduplicate(customers, orders, log)
     customers, orders = normalize_formats(customers, orders, log)
     orders = validate_amounts_and_dates(orders, log)
-    return customers, orders, pd.DataFrame(log)
+    customers, orders = handle_completeness_and_outliers(customers, orders, log)
+    log_df = pd.DataFrame(log)
+    if save_log:
+        log_df.to_csv(LOG_PATH, index=False, encoding="utf-8")
+    return customers, orders, log_df
 
 
 if __name__ == "__main__":
-    _, _, log_df = run_cleaning()
+    c_df, o_df, log_df = run_cleaning(save_log=True)
     print(log_df.to_string(index=False))
+    print(f"\nTəmiz müştərilər: {len(c_df):,} | Təmiz sifarişlər (merge-dən əvvəl): {len(o_df):,}")
