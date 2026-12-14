@@ -1,11 +1,26 @@
 """Həftə 2 — Tapşırıq 2: Addım-addım data təmizləmə pipeline-ı və cleaning_log.csv."""
 
 from pathlib import Path
+import re
+import unicodedata
 import pandas as pd
 
 CUSTOMERS_PATH = Path("customers_2026201218.jsonl")
 ORDERS_PATH = Path("orders_2026201218.csv")
 LOG_PATH = Path("cleaning_log.csv")
+
+CITY_MAP = {
+    "bakı": "Bakı",
+    "baku": "Bakı",
+    "baki": "Bakı",
+    "gəncə": "Gəncə",
+    "gence": "Gəncə",
+    "ganja": "Gəncə",
+    "sumqayıt": "Sumqayıt",
+    "sumgait": "Sumqayıt",
+    "lənkəran": "Lənkəran",
+    "lankaran": "Lənkəran",
+}
 
 
 def log_step(log: list[dict], step: str, before: int, after: int, affected: int, reason: str) -> None:
@@ -36,11 +51,55 @@ def deduplicate(customers: pd.DataFrame, orders: pd.DataFrame, log: list[dict]):
     return customers, orders
 
 
+def _normalize_phone(raw: str) -> str:
+    digits = re.sub(r"\D", "", str(raw))
+    if digits.startswith("994") and len(digits) == 12:
+        prefix, body = digits[3:5], digits[5:]
+    elif digits.startswith("0") and len(digits) == 10:
+        prefix, body = digits[1:3], digits[3:]
+    else:
+        return str(raw).strip()
+    return f"+994 {prefix} {body}"
+
+
+def normalize_formats(customers: pd.DataFrame, orders: pd.DataFrame, log: list[dict]):
+    """Addım 2 (Ardıcıllıq): Şəhər adları, telefon formatı və status vahidləşdirilməsi."""
+    old_city = customers["city"].copy()
+    customers["city"] = (
+        customers["city"]
+        .map(lambda s: unicodedata.normalize("NFC", str(s)).strip().lower())
+        .map(CITY_MAP)
+    )
+    log_step(
+        log, "customers_city_normalize", len(customers), len(customers),
+        int((old_city != customers["city"]).sum()),
+        "Ardıcıllıq: şəhər adları (BAKU, baki, boşluq və s.) 4 standart ada gətirildi"
+    )
+
+    old_phone = customers["phone"].copy()
+    customers["phone"] = customers["phone"].map(_normalize_phone)
+    log_step(
+        log, "customers_phone_normalize", len(customers), len(customers),
+        int((old_phone != customers["phone"]).sum()),
+        "Ardıcıllıq: telefon nömrələri '+994 XX XXXXXXX' standartına çevrildi"
+    )
+
+    old_status = orders["status"].copy()
+    orders["status"] = orders["status"].str.strip().str.lower()
+    log_step(
+        log, "orders_status_normalize", len(orders), len(orders),
+        int((old_status != orders["status"]).sum()),
+        "Ardıcıllıq: status dəyərləri kiçik hərfə gətirildi (Completed -> completed)"
+    )
+    return customers, orders
+
+
 def run_cleaning() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     log: list[dict] = []
     customers = pd.read_json(CUSTOMERS_PATH, lines=True)
     orders = pd.read_csv(ORDERS_PATH, keep_default_na=False)
     customers, orders = deduplicate(customers, orders, log)
+    customers, orders = normalize_formats(customers, orders, log)
     return customers, orders, pd.DataFrame(log)
 
 
