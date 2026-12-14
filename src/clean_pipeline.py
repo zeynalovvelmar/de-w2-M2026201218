@@ -8,6 +8,7 @@ import pandas as pd
 CUSTOMERS_PATH = Path("customers_2026201218.jsonl")
 ORDERS_PATH = Path("orders_2026201218.csv")
 LOG_PATH = Path("cleaning_log.csv")
+MAX_VALID_DATE = pd.Timestamp("2026-12-31")
 
 CITY_MAP = {
     "bakı": "Bakı",
@@ -94,12 +95,40 @@ def normalize_formats(customers: pd.DataFrame, orders: pd.DataFrame, log: list[d
     return customers, orders
 
 
+def validate_amounts_and_dates(orders: pd.DataFrame, log: list[dict]) -> pd.DataFrame:
+    """Addım 3 (Düzgünlük və Vaxtında olma): N/A, mənfi məbləğ və gələcək tarixlərin silinməsi."""
+    orders["amount"] = pd.to_numeric(orders["amount"], errors="coerce")
+    before = len(orders)
+    orders = orders.dropna(subset=["amount"]).copy()
+    log_step(
+        log, "orders_amount_na_drop", before, len(orders),
+        before - len(orders), "Tamlıq/Düzgünlük: 'N/A' (boş) məbləğli sifarişlər silindi"
+    )
+
+    before = len(orders)
+    orders = orders[orders["amount"] > 0].copy()
+    log_step(
+        log, "orders_amount_negative_drop", before, len(orders),
+        before - len(orders), "Düzgünlük: mənfi (<= 0) məbləğli sifarişlər silindi"
+    )
+
+    orders["order_date"] = pd.to_datetime(orders["order_date"], format="%d.%m.%Y", errors="coerce")
+    before = len(orders)
+    orders = orders[orders["order_date"].notna() & (orders["order_date"] <= MAX_VALID_DATE)].copy()
+    log_step(
+        log, "orders_future_date_drop", before, len(orders),
+        before - len(orders), "Vaxtında olma: 2026-12-31-dən sonrakı (15.03.2027) gələcək tarixlər silindi"
+    )
+    return orders
+
+
 def run_cleaning() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     log: list[dict] = []
     customers = pd.read_json(CUSTOMERS_PATH, lines=True)
     orders = pd.read_csv(ORDERS_PATH, keep_default_na=False)
     customers, orders = deduplicate(customers, orders, log)
     customers, orders = normalize_formats(customers, orders, log)
+    orders = validate_amounts_and_dates(orders, log)
     return customers, orders, pd.DataFrame(log)
 
 
